@@ -12,6 +12,7 @@ data class TransactionWithDetails(
     val timestamp: Long,
     val accountName: String,
     val toAccountName: String?,
+    val categoryId: Long?,
     val categoryName: String?,
     val categoryIcon: String?,
     val categoryColor: Long?
@@ -50,6 +51,18 @@ interface CategoryDao {
 }
 
 @Dao
+interface BudgetDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(budget: BudgetEntity): Long
+
+    @Query("DELETE FROM budgets WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("SELECT * FROM budgets WHERE yearMonth = :yearMonth")
+    fun observeByMonth(yearMonth: String): Flow<List<BudgetEntity>>
+}
+
+@Dao
 interface TransactionDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(transaction: TransactionEntity): Long
@@ -66,6 +79,7 @@ interface TransactionDao {
     @Query("""
         SELECT t.id, t.type, t.amountPaise, t.note, t.timestamp,
                a.name AS accountName, ta.name AS toAccountName,
+               t.categoryId AS categoryId,
                c.name AS categoryName, c.iconKey AS categoryIcon, c.colorHex AS categoryColor
         FROM transactions t
         INNER JOIN accounts a ON t.accountId = a.id

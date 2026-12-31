@@ -1,7 +1,7 @@
 package com.phoenix.moneytracker.data.repository
 
 import com.phoenix.moneytracker.data.local.AppDatabase
-import com.phoenix.moneytracker.data.local.entity.TransactionEntity
+import com.phoenix.moneytracker.data.local.entity.*
 
 class MoneyRepository(private val db: AppDatabase) {
     fun observeTransactions(startMillis: Long, endMillis: Long, query: String = "") =
@@ -9,8 +9,14 @@ class MoneyRepository(private val db: AppDatabase) {
 
     fun observeAccountsWithBalances() = db.transactionDao().observeAccountsWithBalances()
     fun observeCategories() = db.categoryDao().observeAll()
+    fun observeBudgets(yearMonth: String) = db.budgetDao().observeByMonth(yearMonth)
 
     suspend fun getTransactionById(id: Long) = db.transactionDao().getById(id)
     suspend fun saveTransaction(tx: TransactionEntity) = db.transactionDao().upsert(tx)
     suspend fun deleteTransactionById(id: Long) = db.transactionDao().deleteById(id)
+
+    suspend fun saveAccount(account: AccountEntity) = db.accountDao().upsert(account)
+    suspend fun saveCategory(category: CategoryEntity) = db.categoryDao().upsert(category)
+    suspend fun saveBudget(budget: BudgetEntity) = db.budgetDao().upsert(budget)
+    suspend fun deleteBudgetById(id: Long) = db.budgetDao().deleteById(id)
 }
