@@ -5,8 +5,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -20,8 +22,15 @@ import com.phoenix.moneytracker.data.local.entity.*
 import com.phoenix.moneytracker.data.repository.MoneyRepository
 import com.phoenix.moneytracker.ui.components.CalculatorKeypad
 import com.phoenix.moneytracker.ui.util.evaluateToPaise
+import com.phoenix.moneytracker.ui.util.formatDateHeader
 import com.phoenix.moneytracker.ui.util.formatPaise
+import com.phoenix.moneytracker.ui.util.formatTime
+import com.phoenix.moneytracker.ui.util.timestampToLocalDate
 import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZoneOffset
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -36,7 +45,7 @@ fun AddEditRecordScreen(
     val allCategories by repo.observeCategories().collectAsState(initial = emptyList())
 
     var isInitializing by remember(editingRecordId) { mutableStateOf(editingRecordId != null) }
-    var originalTimestamp by remember(editingRecordId) { mutableStateOf<Long?>(null) }
+    var selectedTimestamp by remember(editingRecordId) { mutableStateOf(System.currentTimeMillis()) }
     var txType by remember { mutableStateOf(TransactionType.EXPENSE) }
     var selectedAccountId by remember { mutableStateOf<Long?>(null) }
     var selectedToAccountId by remember { mutableStateOf<Long?>(null) }
@@ -48,6 +57,8 @@ fun AddEditRecordScreen(
     var showAccountPicker by remember { mutableStateOf(false) }
     var showToAccountPicker by remember { mutableStateOf(false) }
     var showCategoryPicker by remember { mutableStateOf(false) }
+    var showDatePicker by remember { mutableStateOf(false) }
+    var showTimePicker by remember { mutableStateOf(false) }
 
     LaunchedEffect(editingRecordId) {
         if (editingRecordId != null) {
@@ -57,7 +68,7 @@ fun AddEditRecordScreen(
                 selectedToAccountId = existing.toAccountId
                 selectedCategoryId = existing.categoryId
                 note = existing.note
-                originalTimestamp = existing.timestamp
+                selectedTimestamp = existing.timestamp
                 expression = if (existing.amountPaise % 100L == 0L) {
                     (existing.amountPaise / 100L).toString()
                 } else {
@@ -124,7 +135,7 @@ fun AddEditRecordScreen(
                     toAccountId = if (txType == TransactionType.TRANSFER) selectedToAccountId else null,
                     categoryId = if (txType == TransactionType.TRANSFER) null else selectedCategoryId,
                     note = note.trim(),
-                    timestamp = originalTimestamp ?: System.currentTimeMillis()
+                    timestamp = selectedTimestamp
                 )
             )
             onDone()
@@ -155,7 +166,7 @@ fun AddEditRecordScreen(
                 .padding(horizontal = 12.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -186,7 +197,7 @@ fun AddEditRecordScreen(
                     OutlinedCard(
                         modifier = Modifier.weight(1f).clickable { showAccountPicker = true }
                     ) {
-                        Column(Modifier.padding(12.dp)) {
+                        Column(Modifier.padding(10.dp)) {
                             Text(
                                 text = if (txType == TransactionType.TRANSFER) "From Account" else "Account",
                                 style = MaterialTheme.typography.labelSmall
@@ -194,7 +205,8 @@ fun AddEditRecordScreen(
                             Text(
                                 text = selectedAccount?.name ?: "Select",
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
                             )
                         }
                     }
@@ -203,12 +215,13 @@ fun AddEditRecordScreen(
                         OutlinedCard(
                             modifier = Modifier.weight(1f).clickable { showToAccountPicker = true }
                         ) {
-                            Column(Modifier.padding(12.dp)) {
+                            Column(Modifier.padding(10.dp)) {
                                 Text("To Account", style = MaterialTheme.typography.labelSmall)
                                 Text(
                                     text = selectedToAccount?.name ?: "Select",
                                     style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1
                                 )
                             }
                         }
@@ -216,15 +229,49 @@ fun AddEditRecordScreen(
                         OutlinedCard(
                             modifier = Modifier.weight(1f).clickable { showCategoryPicker = true }
                         ) {
-                            Column(Modifier.padding(12.dp)) {
+                            Column(Modifier.padding(10.dp)) {
                                 Text("Category", style = MaterialTheme.typography.labelSmall)
                                 Text(
                                     text = selectedCategory?.name ?: "Select",
                                     style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1
                                 )
                             }
                         }
+                    }
+                }
+
+                // Custom Date & Time Picker Row
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { showDatePicker = true },
+                        modifier = Modifier.weight(1.3f),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                    ) {
+                        Icon(Icons.Default.CalendarToday, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = formatDateHeader(timestampToLocalDate(selectedTimestamp)),
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = { showTimePicker = true },
+                        modifier = Modifier.weight(0.9f),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                    ) {
+                        Icon(Icons.Default.Schedule, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = formatTime(selectedTimestamp),
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1
+                        )
                     }
                 }
 
@@ -241,12 +288,12 @@ fun AddEditRecordScreen(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                 ) {
                     Column(
-                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
                         horizontalAlignment = Alignment.End
                     ) {
                         Text(
                             text = if (expression.isEmpty()) "₹0" else expression,
-                            fontSize = 30.sp,
+                            fontSize = 28.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1
                         )
@@ -297,6 +344,60 @@ fun AddEditRecordScreen(
                 onSave = { saveRecord() }
             )
         }
+    }
+
+    if (showDatePicker) {
+        val initialUtcMillis = remember(selectedTimestamp) {
+            timestampToLocalDate(selectedTimestamp).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        }
+        val datePickerState = rememberDatePickerState(initialSelectedDateMillis = initialUtcMillis)
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    datePickerState.selectedDateMillis?.let { utcMillis ->
+                        val zone = ZoneId.systemDefault()
+                        val pickedDate = Instant.ofEpochMilli(utcMillis).atZone(ZoneOffset.UTC).toLocalDate()
+                        val currentTime = Instant.ofEpochMilli(selectedTimestamp).atZone(zone).toLocalTime()
+                        selectedTimestamp = pickedDate.atTime(currentTime).atZone(zone).toInstant().toEpochMilli()
+                    }
+                    showDatePicker = false
+                }) { Text("OK") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) { Text("Cancel") }
+            }
+        ) {
+            DatePicker(state = datePickerState)
+        }
+    }
+
+    if (showTimePicker) {
+        val currentLocalTime = remember(selectedTimestamp) {
+            Instant.ofEpochMilli(selectedTimestamp).atZone(ZoneId.systemDefault()).toLocalTime()
+        }
+        val timePickerState = rememberTimePickerState(
+            initialHour = currentLocalTime.hour,
+            initialMinute = currentLocalTime.minute,
+            is24Hour = false
+        )
+        AlertDialog(
+            onDismissRequest = { showTimePicker = false },
+            title = { Text("Select Time") },
+            text = { TimePicker(state = timePickerState) },
+            confirmButton = {
+                TextButton(onClick = {
+                    val zone = ZoneId.systemDefault()
+                    val currentDate = timestampToLocalDate(selectedTimestamp)
+                    val newTime = LocalTime.of(timePickerState.hour, timePickerState.minute)
+                    selectedTimestamp = currentDate.atTime(newTime).atZone(zone).toInstant().toEpochMilli()
+                    showTimePicker = false
+                }) { Text("OK") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTimePicker = false }) { Text("Cancel") }
+            }
+        )
     }
 
     if (showAccountPicker) {
