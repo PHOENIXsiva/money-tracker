@@ -2,7 +2,9 @@ package com.phoenix.moneytracker
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -10,12 +12,17 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import com.phoenix.moneytracker.data.backup.BackupManager
 import com.phoenix.moneytracker.ui.accounts.AccountsScreen
 import com.phoenix.moneytracker.ui.analysis.AnalysisScreen
 import com.phoenix.moneytracker.ui.budgets.BudgetsScreen
 import com.phoenix.moneytracker.ui.categories.CategoriesScreen
 import com.phoenix.moneytracker.ui.entry.AddEditRecordScreen
 import com.phoenix.moneytracker.ui.records.RecordsScreen
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 
 private enum class AppTab(val label: String, val icon: ImageVector) {
     RECORDS("Records", Icons.Default.ReceiptLong),
@@ -26,14 +33,63 @@ private enum class AppTab(val label: String, val icon: ImageVector) {
 }
 
 class MainActivity : ComponentActivity() {
+    @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val repo = (application as MoneyTrackerApp).repository
 
         setContent {
             MaterialTheme {
+                val context = LocalContext.current
+                val scope = rememberCoroutineScope()
+                val snackbarHostState = remember { SnackbarHostState() }
+
                 var currentTab by remember { mutableStateOf(AppTab.RECORDS) }
                 var showAddRecord by remember { mutableStateOf(false) }
+                var showDataMenu by remember { mutableStateOf(false) }
+                var showRestoreConfirm by remember { mutableStateOf(false) }
+
+                val todayTag = remember { LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE) }
+
+                val csvLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.CreateDocument("text/csv")
+                ) { uri ->
+                    if (uri != null) {
+                        scope.launch {
+                            runCatching { BackupManager.exportCsv(context, uri, repo) }
+                                .onSuccess { count -> snackbarHostState.showSnackbar("Exported $count records to CSV") }
+                                .onFailure { e -> snackbarHostState.showSnackbar("CSV export failed: ${e.message}") }
+                        }
+                    }
+                }
+
+                val backupLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.CreateDocument("application/json")
+                ) { uri ->
+                    if (uri != null) {
+                        scope.launch {
+                            runCatching { BackupManager.exportJsonBackup(context, uri, repo) }
+                                .onSuccess { s ->
+                                    snackbarHostState.showSnackbar("Backup saved (${s.transactions} records, ${s.accounts} accounts)")
+                                }
+                                .onFailure { e -> snackbarHostState.showSnackbar("Backup failed: ${e.message}") }
+                        }
+                    }
+                }
+
+                val restoreLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.OpenDocument()
+                ) { uri ->
+                    if (uri != null) {
+                        scope.launch {
+                            runCatching { BackupManager.restoreJsonBackup(context, uri, repo) }
+                                .onSuccess { s ->
+                                    snackbarHostState.showSnackbar("Restored ${s.transactions} records & ${s.accounts} accounts")
+                                }
+                                .onFailure { e -> snackbarHostState.showSnackbar("Restore failed: ${e.message}") }
+                        }
+                    }
+                }
 
                 if (showAddRecord) {
                     AddEditRecordScreen(
@@ -42,6 +98,46 @@ class MainActivity : ComponentActivity() {
                     )
                 } else {
                     Scaffold(
+                        snackbarHost = { SnackbarHost(snackbarHostState) },
+                        topBar = {
+                            TopAppBar(
+                                title = { Text(currentTab.label) },
+                                actions = {
+                                    IconButton(onClick = { showDataMenu = true }) {
+                                        Icon(Icons.Default.MoreVert, contentDescription = "Data & Backup")
+                                    }
+                                    DropdownMenu(
+                                        expanded = showDataMenu,
+                                        onDismissRequest = { showDataMenu = false }
+                                    ) {
+                                        DropdownMenuItem(
+                                            text = { Text("Export CSV (.csv)") },
+                                            leadingIcon = { Icon(Icons.Default.TableChart, contentDescription = null) },
+                                            onClick = {
+                                                showDataMenu = false
+                                                csvLauncher.launch("MoneyTracker_Export_$todayTag.csv")
+                                            }
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text("Backup Data (.json)") },
+                                            leadingIcon = { Icon(Icons.Default.SaveAlt, contentDescription = null) },
+                                            onClick = {
+                                                showDataMenu = false
+                                                backupLauncher.launch("MoneyTracker_Backup_$todayTag.json")
+                                            }
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text("Restore Backup (.json)") },
+                                            leadingIcon = { Icon(Icons.Default.Restore, contentDescription = null) },
+                                            onClick = {
+                                                showDataMenu = false
+                                                showRestoreConfirm = true
+                                            }
+                                        )
+                                    }
+                                }
+                            )
+                        },
                         bottomBar = {
                             NavigationBar {
                                 AppTab.entries.forEach { tab ->
@@ -71,6 +167,23 @@ class MainActivity : ComponentActivity() {
                             AppTab.CATEGORIES -> CategoriesScreen(repo, mod)
                         }
                     }
+                }
+
+                if (showRestoreConfirm) {
+                    AlertDialog(
+                        onDismissRequest = { showRestoreConfirm = false },
+                        title = { Text("Restore Local Backup?") },
+                        text = { Text("This replaces your current accounts, categories, budgets, and records with the selected backup file.") },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                showRestoreConfirm = false
+                                restoreLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                            }) { Text("Choose File") }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { showRestoreConfirm = false }) { Text("Cancel") }
+                        }
+                    )
                 }
             }
         }

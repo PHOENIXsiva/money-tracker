@@ -34,8 +34,17 @@ interface AccountDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertAll(accounts: List<AccountEntity>)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAllReplace(accounts: List<AccountEntity>)
+
     @Query("SELECT * FROM accounts WHERE isArchived = 0 ORDER BY id ASC")
     fun observeAll(): Flow<List<AccountEntity>>
+
+    @Query("SELECT * FROM accounts ORDER BY id ASC")
+    suspend fun getAllOnce(): List<AccountEntity>
+
+    @Query("DELETE FROM accounts")
+    suspend fun deleteAll()
 }
 
 @Dao
@@ -46,8 +55,17 @@ interface CategoryDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertAll(categories: List<CategoryEntity>)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAllReplace(categories: List<CategoryEntity>)
+
     @Query("SELECT * FROM categories WHERE isArchived = 0 ORDER BY name ASC")
     fun observeAll(): Flow<List<CategoryEntity>>
+
+    @Query("SELECT * FROM categories ORDER BY id ASC")
+    suspend fun getAllOnce(): List<CategoryEntity>
+
+    @Query("DELETE FROM categories")
+    suspend fun deleteAll()
 }
 
 @Dao
@@ -55,17 +73,29 @@ interface BudgetDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(budget: BudgetEntity): Long
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAllReplace(budgets: List<BudgetEntity>)
+
     @Query("DELETE FROM budgets WHERE id = :id")
     suspend fun deleteById(id: Long)
 
     @Query("SELECT * FROM budgets WHERE yearMonth = :yearMonth")
     fun observeByMonth(yearMonth: String): Flow<List<BudgetEntity>>
+
+    @Query("SELECT * FROM budgets ORDER BY id ASC")
+    suspend fun getAllOnce(): List<BudgetEntity>
+
+    @Query("DELETE FROM budgets")
+    suspend fun deleteAll()
 }
 
 @Dao
 interface TransactionDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(transaction: TransactionEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAllReplace(transactions: List<TransactionEntity>)
 
     @Delete
     suspend fun delete(transaction: TransactionEntity)
@@ -75,6 +105,25 @@ interface TransactionDao {
 
     @Query("DELETE FROM transactions WHERE id = :id")
     suspend fun deleteById(id: Long)
+
+    @Query("SELECT * FROM transactions ORDER BY id ASC")
+    suspend fun getAllOnce(): List<TransactionEntity>
+
+    @Query("DELETE FROM transactions")
+    suspend fun deleteAll()
+
+    @Query("""
+        SELECT t.id, t.type, t.amountPaise, t.note, t.timestamp,
+               a.name AS accountName, ta.name AS toAccountName,
+               t.categoryId AS categoryId,
+               c.name AS categoryName, c.iconKey AS categoryIcon, c.colorHex AS categoryColor
+        FROM transactions t
+        INNER JOIN accounts a ON t.accountId = a.id
+        LEFT JOIN accounts ta ON t.toAccountId = ta.id
+        LEFT JOIN categories c ON t.categoryId = c.id
+        ORDER BY t.timestamp DESC
+    """)
+    suspend fun getAllWithDetailsOnce(): List<TransactionWithDetails>
 
     @Query("""
         SELECT t.id, t.type, t.amountPaise, t.note, t.timestamp,
