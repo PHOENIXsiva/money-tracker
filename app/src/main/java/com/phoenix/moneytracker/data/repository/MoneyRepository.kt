@@ -12,6 +12,7 @@ class MoneyRepository(private val db: AppDatabase) {
     fun observeCategories() = db.categoryDao().observeAll()
     fun observeBudgets(yearMonth: String) = db.budgetDao().observeByMonth(yearMonth)
 
+    suspend fun getAccountById(id: Long) = db.accountDao().getById(id)
     suspend fun getTransactionById(id: Long) = db.transactionDao().getById(id)
     suspend fun saveTransaction(tx: TransactionEntity) = db.transactionDao().upsert(tx)
     suspend fun deleteTransactionById(id: Long) = db.transactionDao().deleteById(id)

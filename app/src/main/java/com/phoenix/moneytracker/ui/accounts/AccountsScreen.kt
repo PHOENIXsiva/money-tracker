@@ -1,21 +1,26 @@
 package com.phoenix.moneytracker.ui.accounts
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.phoenix.moneytracker.data.local.dao.AccountWithBalance
 import com.phoenix.moneytracker.data.local.entity.AccountEntity
 import com.phoenix.moneytracker.data.repository.MoneyRepository
 import com.phoenix.moneytracker.ui.util.formatPaise
 import kotlinx.coroutines.launch
+import java.util.Locale
 import kotlin.math.roundToLong
 
 @Composable
@@ -27,9 +32,30 @@ fun AccountsScreen(
     val accounts by repo.observeAccountsWithBalances().collectAsState(initial = emptyList())
     val totalBal = accounts.sumOf { it.currentBalancePaise }
 
-    var showAddDialog by remember { mutableStateOf(false) }
+    var showDialog by remember { mutableStateOf(false) }
+    var editingAccount by remember { mutableStateOf<AccountWithBalance?>(null) }
     var nameInput by remember { mutableStateOf("") }
     var initialBalInput by remember { mutableStateOf("") }
+
+    fun openCreate() {
+        editingAccount = null
+        nameInput = ""
+        initialBalInput = ""
+        showDialog = true
+    }
+
+    fun openEdit(acc: AccountWithBalance) {
+        editingAccount = acc
+        nameInput = acc.name
+        initialBalInput = if (acc.initialBalancePaise == 0L) {
+            ""
+        } else if (acc.initialBalancePaise % 100L == 0L) {
+            (acc.initialBalancePaise / 100L).toString()
+        } else {
+            String.format(Locale.US, "%.2f", acc.initialBalancePaise / 100.0)
+        }
+        showDialog = true
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize().padding(16.dp),
@@ -52,21 +78,48 @@ fun AccountsScreen(
             }
         }
 
+        item {
+            Text(
+                text = "Tap an account to edit its name or starting balance",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
         items(accounts, key = { it.id }) { acc ->
-            Card(modifier = Modifier.fillMaxWidth()) {
+            Card(
+                modifier = Modifier.fillMaxWidth().clickable { openEdit(acc) }
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(acc.name, fontWeight = FontWeight.Medium)
-                    Text(formatPaise(acc.currentBalancePaise), fontWeight = FontWeight.SemiBold)
+                    Column {
+                        Text(acc.name, fontWeight = FontWeight.Medium)
+                        Text(
+                            text = "Starting: ${formatPaise(acc.initialBalancePaise)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(formatPaise(acc.currentBalancePaise), fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.width(8.dp))
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = "Edit Account",
+                            modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
         }
 
         item {
             OutlinedButton(
-                onClick = { showAddDialog = true },
+                onClick = { openCreate() },
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Icon(Icons.Default.Add, contentDescription = null)
@@ -76,22 +129,23 @@ fun AccountsScreen(
         }
     }
 
-    if (showAddDialog) {
+    if (showDialog) {
+        val currentEdit = editingAccount
         AlertDialog(
-            onDismissRequest = { showAddDialog = false },
-            title = { Text("New Account") },
+            onDismissRequest = { showDialog = false },
+            title = { Text(if (currentEdit == null) "New Account" else "Edit Account") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = nameInput,
                         onValueChange = { nameInput = it },
-                        label = { Text("Account Name (e.g., SBI, GPay)") },
+                        label = { Text("Account Name (e.g., Cash, SBI UPI)") },
                         singleLine = true
                     )
                     OutlinedTextField(
                         value = initialBalInput,
                         onValueChange = { initialBalInput = it },
-                        label = { Text("Initial Balance (₹, optional)") },
+                        label = { Text("Starting Balance (₹)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true
                     )
@@ -101,25 +155,30 @@ fun AccountsScreen(
                 TextButton(onClick = {
                     val trimmed = nameInput.trim()
                     if (trimmed.isNotEmpty()) {
-                        val initPaise = initialBalInput.toDoubleOrNull()?.let { (it * 100.0).roundToLong() } ?: 0L
+                        val initPaise = initialBalInput.trim().toDoubleOrNull()?.let { (it * 100.0).roundToLong() } ?: 0L
                         scope.launch {
-                            repo.saveAccount(
-                                AccountEntity(
-                                    name = trimmed,
-                                    initialBalancePaise = initPaise,
-                                    iconKey = "wallet",
-                                    colorHex = 0xFF1565C0
+                            if (currentEdit == null) {
+                                repo.saveAccount(
+                                    AccountEntity(
+                                        name = trimmed,
+                                        initialBalancePaise = initPaise,
+                                        iconKey = "wallet",
+                                        colorHex = 0xFF1565C0
+                                    )
                                 )
-                            )
-                            nameInput = ""
-                            initialBalInput = ""
-                            showAddDialog = false
+                            } else {
+                                val existing = repo.getAccountById(currentEdit.id)
+                                if (existing != null) {
+                                    repo.saveAccount(existing.copy(name = trimmed, initialBalancePaise = initPaise))
+                                }
+                            }
+                            showDialog = false
                         }
                     }
                 }) { Text("Save") }
             },
             dismissButton = {
-                TextButton(onClick = { showAddDialog = false }) { Text("Cancel") }
+                TextButton(onClick = { showDialog = false }) { Text("Cancel") }
             }
         )
     }

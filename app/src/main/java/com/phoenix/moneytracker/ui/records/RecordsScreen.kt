@@ -23,6 +23,7 @@ import java.time.YearMonth
 @Composable
 fun RecordsScreen(
     repo: MoneyRepository,
+    onEditRecord: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val scope = rememberCoroutineScope()
@@ -45,7 +46,6 @@ fun RecordsScreen(
     val grouped = remember(records) { records.groupBy { timestampToLocalDate(it.timestamp) } }
 
     Column(modifier = modifier.fillMaxSize()) {
-        // Month Switcher + Search Toggle
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -85,7 +85,6 @@ fun RecordsScreen(
             )
         }
 
-        // 3-Metric Summary Strip
         Card(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
@@ -94,13 +93,12 @@ fun RecordsScreen(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
-                SummaryItem("EXPENSE", formatPaise(totalExpense), Color(0xFFC62828))
-                SummaryItem("INCOME", formatPaise(totalIncome), Color(0xFF2E7D32))
+                SummaryItem("EXPENSE", formatPaise(totalExpense), Color(0xFFE53935))
+                SummaryItem("INCOME", formatPaise(totalIncome), Color(0xFF43A047))
                 SummaryItem("TOTAL", formatPaise(netTotal), MaterialTheme.colorScheme.onSurface)
             }
         }
 
-        // Records List
         if (records.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
@@ -133,9 +131,9 @@ fun RecordsScreen(
                             if (tx.note.isNotBlank()) append(" • ${tx.note}")
                         }
                         val amountColor = when (tx.type) {
-                            TransactionType.EXPENSE -> Color(0xFFC62828)
-                            TransactionType.INCOME -> Color(0xFF2E7D32)
-                            TransactionType.TRANSFER -> Color(0xFF1565C0)
+                            TransactionType.EXPENSE -> Color(0xFFE53935)
+                            TransactionType.INCOME -> Color(0xFF43A047)
+                            TransactionType.TRANSFER -> Color(0xFF1E88E5)
                         }
                         val amountPrefix = when (tx.type) {
                             TransactionType.EXPENSE -> "-"
@@ -168,7 +166,6 @@ fun RecordsScreen(
         }
     }
 
-    // Record Detail Dialog (Duplicate / Delete)
     selectedRecord?.let { rec ->
         AlertDialog(
             onDismissRequest = { selectedRecord = null },
@@ -183,24 +180,31 @@ fun RecordsScreen(
             },
             confirmButton = {
                 TextButton(onClick = {
-                    scope.launch {
-                        repo.getTransactionById(rec.id)?.let { orig ->
-                            repo.saveTransaction(orig.copy(id = 0, timestamp = System.currentTimeMillis()))
-                        }
-                        selectedRecord = null
-                    }
-                }) { Text("Duplicate") }
+                    val id = rec.id
+                    selectedRecord = null
+                    onEditRecord(id)
+                }) { Text("Edit") }
             },
             dismissButton = {
-                TextButton(
-                    onClick = {
+                Row {
+                    TextButton(onClick = {
                         scope.launch {
-                            repo.deleteTransactionById(rec.id)
+                            repo.getTransactionById(rec.id)?.let { orig ->
+                                repo.saveTransaction(orig.copy(id = 0, timestamp = System.currentTimeMillis()))
+                            }
                             selectedRecord = null
                         }
-                    },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
-                ) { Text("Delete") }
+                    }) { Text("Duplicate") }
+                    TextButton(
+                        onClick = {
+                            scope.launch {
+                                repo.deleteTransactionById(rec.id)
+                                selectedRecord = null
+                            }
+                        },
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                    ) { Text("Delete") }
+                }
             }
         )
     }

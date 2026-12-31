@@ -21,6 +21,7 @@ data class TransactionWithDetails(
 data class AccountWithBalance(
     val id: Long,
     val name: String,
+    val initialBalancePaise: Long,
     val iconKey: String,
     val colorHex: Long,
     val currentBalancePaise: Long
@@ -36,6 +37,9 @@ interface AccountDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAllReplace(accounts: List<AccountEntity>)
+
+    @Query("SELECT * FROM accounts WHERE id = :id LIMIT 1")
+    suspend fun getById(id: Long): AccountEntity?
 
     @Query("SELECT * FROM accounts WHERE isArchived = 0 ORDER BY id ASC")
     fun observeAll(): Flow<List<AccountEntity>>
@@ -141,7 +145,7 @@ interface TransactionDao {
     fun observeTransactions(startMillis: Long, endMillis: Long, query: String = ""): Flow<List<TransactionWithDetails>>
 
     @Query("""
-        SELECT a.id, a.name, a.iconKey, a.colorHex,
+        SELECT a.id, a.name, a.initialBalancePaise, a.iconKey, a.colorHex,
                a.initialBalancePaise + COALESCE(SUM(
                    CASE
                        WHEN t.type = 'INCOME' AND t.accountId = a.id THEN t.amountPaise

@@ -22,17 +22,21 @@ import com.phoenix.moneytracker.ui.components.CalculatorKeypad
 import com.phoenix.moneytracker.ui.util.evaluateToPaise
 import com.phoenix.moneytracker.ui.util.formatPaise
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddEditRecordScreen(
     repo: MoneyRepository,
+    editingRecordId: Long? = null,
     onDone: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
     val accounts by repo.observeAccountsWithBalances().collectAsState(initial = emptyList())
     val allCategories by repo.observeCategories().collectAsState(initial = emptyList())
 
+    var isInitializing by remember(editingRecordId) { mutableStateOf(editingRecordId != null) }
+    var originalTimestamp by remember(editingRecordId) { mutableStateOf<Long?>(null) }
     var txType by remember { mutableStateOf(TransactionType.EXPENSE) }
     var selectedAccountId by remember { mutableStateOf<Long?>(null) }
     var selectedToAccountId by remember { mutableStateOf<Long?>(null) }
@@ -45,22 +49,41 @@ fun AddEditRecordScreen(
     var showToAccountPicker by remember { mutableStateOf(false) }
     var showCategoryPicker by remember { mutableStateOf(false) }
 
+    LaunchedEffect(editingRecordId) {
+        if (editingRecordId != null) {
+            repo.getTransactionById(editingRecordId)?.let { existing ->
+                txType = existing.type
+                selectedAccountId = existing.accountId
+                selectedToAccountId = existing.toAccountId
+                selectedCategoryId = existing.categoryId
+                note = existing.note
+                originalTimestamp = existing.timestamp
+                expression = if (existing.amountPaise % 100L == 0L) {
+                    (existing.amountPaise / 100L).toString()
+                } else {
+                    String.format(Locale.US, "%.2f", existing.amountPaise / 100.0)
+                }
+            }
+            isInitializing = false
+        }
+    }
+
     val filteredCategories = remember(allCategories, txType) {
         val catType = if (txType == TransactionType.INCOME) CategoryType.INCOME else CategoryType.EXPENSE
         allCategories.filter { it.type == catType }
     }
 
-    LaunchedEffect(accounts) {
-        if (selectedAccountId == null && accounts.isNotEmpty()) {
-            selectedAccountId = accounts.first().id
-        }
-        if (selectedToAccountId == null && accounts.size > 1) {
-            selectedToAccountId = accounts[1].id
+    LaunchedEffect(accounts, isInitializing) {
+        if (!isInitializing && accounts.isNotEmpty()) {
+            if (selectedAccountId == null) selectedAccountId = accounts.first().id
+            if (selectedToAccountId == null && accounts.size > 1) {
+                selectedToAccountId = accounts.firstOrNull { it.id != selectedAccountId }?.id ?: accounts[1].id
+            }
         }
     }
 
-    LaunchedEffect(filteredCategories) {
-        if (filteredCategories.none { it.id == selectedCategoryId }) {
+    LaunchedEffect(filteredCategories, isInitializing) {
+        if (!isInitializing && filteredCategories.none { it.id == selectedCategoryId }) {
             selectedCategoryId = filteredCategories.firstOrNull()?.id
         }
     }
@@ -94,13 +117,14 @@ fun AddEditRecordScreen(
         scope.launch {
             repo.saveTransaction(
                 TransactionEntity(
+                    id = editingRecordId ?: 0L,
                     type = txType,
                     amountPaise = amount,
                     accountId = accId,
                     toAccountId = if (txType == TransactionType.TRANSFER) selectedToAccountId else null,
                     categoryId = if (txType == TransactionType.TRANSFER) null else selectedCategoryId,
                     note = note.trim(),
-                    timestamp = System.currentTimeMillis()
+                    timestamp = originalTimestamp ?: System.currentTimeMillis()
                 )
             )
             onDone()
@@ -110,7 +134,7 @@ fun AddEditRecordScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Add Record") },
+                title = { Text(if (editingRecordId != null) "Edit Record" else "Add Record") },
                 navigationIcon = {
                     IconButton(onClick = onDone) {
                         Icon(Icons.Default.Close, contentDescription = "Cancel")
@@ -132,7 +156,6 @@ fun AddEditRecordScreen(
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                // Type Switcher: EXPENSE | INCOME | TRANSFER
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -156,7 +179,6 @@ fun AddEditRecordScreen(
                     }
                 }
 
-                // Account & Category Pickers
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -206,7 +228,6 @@ fun AddEditRecordScreen(
                     }
                 }
 
-                // Note Input
                 OutlinedTextField(
                     value = note,
                     onValueChange = { note = it },
@@ -215,7 +236,6 @@ fun AddEditRecordScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                // Live Amount / Expression Display
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
@@ -248,7 +268,6 @@ fun AddEditRecordScreen(
                 }
             }
 
-            // Built-in Calculator Keypad
             CalculatorKeypad(
                 onKey = { key ->
                     errorMsg = null
@@ -272,7 +291,7 @@ fun AddEditRecordScreen(
                     val res = evaluateToPaise(expression)
                     if (res != null) {
                         val rupees = res / 100.0
-                        expression = if (res % 100L == 0L) (res / 100L).toString() else String.format("%.2f", rupees)
+                        expression = if (res % 100L == 0L) (res / 100L).toString() else String.format(Locale.US, "%.2f", rupees)
                     }
                 },
                 onSave = { saveRecord() }

@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -39,13 +40,24 @@ class MainActivity : ComponentActivity() {
         val repo = (application as MoneyTrackerApp).repository
 
         setContent {
-            MaterialTheme {
-                val context = LocalContext.current
+            val context = LocalContext.current
+            val prefs = remember { context.getSharedPreferences("money_tracker_prefs", MODE_PRIVATE) }
+            val systemDark = isSystemInDarkTheme()
+            var darkMode by remember {
+                mutableStateOf(
+                    if (prefs.contains("dark_mode")) prefs.getBoolean("dark_mode", false) else systemDark
+                )
+            }
+
+            MaterialTheme(
+                colorScheme = if (darkMode) darkColorScheme() else lightColorScheme()
+            ) {
                 val scope = rememberCoroutineScope()
                 val snackbarHostState = remember { SnackbarHostState() }
 
                 var currentTab by remember { mutableStateOf(AppTab.RECORDS) }
-                var showAddRecord by remember { mutableStateOf(false) }
+                var showAddEditRecord by remember { mutableStateOf(false) }
+                var editingRecordId by remember { mutableStateOf<Long?>(null) }
                 var showDataMenu by remember { mutableStateOf(false) }
                 var showRestoreConfirm by remember { mutableStateOf(false) }
 
@@ -91,10 +103,14 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                if (showAddRecord) {
+                if (showAddEditRecord) {
                     AddEditRecordScreen(
                         repo = repo,
-                        onDone = { showAddRecord = false }
+                        editingRecordId = editingRecordId,
+                        onDone = {
+                            showAddEditRecord = false
+                            editingRecordId = null
+                        }
                     )
                 } else {
                     Scaffold(
@@ -103,6 +119,15 @@ class MainActivity : ComponentActivity() {
                             TopAppBar(
                                 title = { Text(currentTab.label) },
                                 actions = {
+                                    IconButton(onClick = {
+                                        darkMode = !darkMode
+                                        prefs.edit().putBoolean("dark_mode", darkMode).apply()
+                                    }) {
+                                        Icon(
+                                            imageVector = if (darkMode) Icons.Default.LightMode else Icons.Default.DarkMode,
+                                            contentDescription = "Toggle Theme"
+                                        )
+                                    }
                                     IconButton(onClick = { showDataMenu = true }) {
                                         Icon(Icons.Default.MoreVert, contentDescription = "Data & Backup")
                                     }
@@ -152,7 +177,10 @@ class MainActivity : ComponentActivity() {
                         },
                         floatingActionButton = {
                             if (currentTab == AppTab.RECORDS || currentTab == AppTab.ACCOUNTS) {
-                                FloatingActionButton(onClick = { showAddRecord = true }) {
+                                FloatingActionButton(onClick = {
+                                    editingRecordId = null
+                                    showAddEditRecord = true
+                                }) {
                                     Icon(Icons.Default.Add, contentDescription = "Add Record")
                                 }
                             }
@@ -160,7 +188,14 @@ class MainActivity : ComponentActivity() {
                     ) { innerPadding ->
                         val mod = Modifier.padding(innerPadding)
                         when (currentTab) {
-                            AppTab.RECORDS -> RecordsScreen(repo, mod)
+                            AppTab.RECORDS -> RecordsScreen(
+                                repo = repo,
+                                onEditRecord = { id ->
+                                    editingRecordId = id
+                                    showAddEditRecord = true
+                                },
+                                modifier = mod
+                            )
                             AppTab.ANALYSIS -> AnalysisScreen(repo, mod)
                             AppTab.BUDGETS -> BudgetsScreen(repo, mod)
                             AppTab.ACCOUNTS -> AccountsScreen(repo, mod)
