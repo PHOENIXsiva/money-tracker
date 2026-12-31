@@ -18,6 +18,9 @@ import androidx.compose.ui.unit.dp
 import com.phoenix.moneytracker.data.local.dao.AccountWithBalance
 import com.phoenix.moneytracker.data.local.entity.AccountEntity
 import com.phoenix.moneytracker.data.repository.MoneyRepository
+import com.phoenix.moneytracker.ui.util.AppIcons
+import com.phoenix.moneytracker.ui.util.IconAndColorPicker
+import com.phoenix.moneytracker.ui.util.IconBadge
 import com.phoenix.moneytracker.ui.util.formatPaise
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -36,17 +39,23 @@ fun AccountsScreen(
     var editingAccount by remember { mutableStateOf<AccountWithBalance?>(null) }
     var nameInput by remember { mutableStateOf("") }
     var initialBalInput by remember { mutableStateOf("") }
+    var iconKey by remember { mutableStateOf("wallet") }
+    var colorHex by remember { mutableStateOf(0xFF1565C0L) }
 
     fun openCreate() {
         editingAccount = null
         nameInput = ""
         initialBalInput = ""
+        iconKey = "wallet"
+        colorHex = 0xFF1565C0L
         showDialog = true
     }
 
     fun openEdit(acc: AccountWithBalance) {
         editingAccount = acc
         nameInput = acc.name
+        iconKey = acc.iconKey
+        colorHex = acc.colorHex
         initialBalInput = if (acc.initialBalancePaise == 0L) {
             ""
         } else if (acc.initialBalancePaise % 100L == 0L) {
@@ -80,7 +89,7 @@ fun AccountsScreen(
 
         item {
             Text(
-                text = "Tap an account to edit its name or starting balance",
+                text = "Tap an account to edit its icon, name, or starting balance",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -95,13 +104,17 @@ fun AccountsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column {
-                        Text(acc.name, fontWeight = FontWeight.Medium)
-                        Text(
-                            text = "Starting: ${formatPaise(acc.initialBalancePaise)}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconBadge(iconKey = acc.iconKey, colorHex = acc.colorHex)
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text(acc.name, fontWeight = FontWeight.Medium)
+                            Text(
+                                text = "Starting: ${formatPaise(acc.initialBalancePaise)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(formatPaise(acc.currentBalancePaise), fontWeight = FontWeight.SemiBold)
@@ -135,7 +148,7 @@ fun AccountsScreen(
             onDismissRequest = { showDialog = false },
             title = { Text(if (currentEdit == null) "New Account" else "Edit Account") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         value = nameInput,
                         onValueChange = { nameInput = it },
@@ -148,6 +161,14 @@ fun AccountsScreen(
                         label = { Text("Starting Balance (₹)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true
+                    )
+                    Text("Icon & Color", style = MaterialTheme.typography.labelMedium)
+                    IconAndColorPicker(
+                        icons = AppIcons.accountIcons,
+                        selectedIconKey = iconKey,
+                        selectedColorHex = colorHex,
+                        onIconSelect = { iconKey = it },
+                        onColorSelect = { colorHex = it }
                     )
                 }
             },
@@ -162,14 +183,21 @@ fun AccountsScreen(
                                     AccountEntity(
                                         name = trimmed,
                                         initialBalancePaise = initPaise,
-                                        iconKey = "wallet",
-                                        colorHex = 0xFF1565C0
+                                        iconKey = iconKey,
+                                        colorHex = colorHex
                                     )
                                 )
                             } else {
                                 val existing = repo.getAccountById(currentEdit.id)
                                 if (existing != null) {
-                                    repo.saveAccount(existing.copy(name = trimmed, initialBalancePaise = initPaise))
+                                    repo.saveAccount(
+                                        existing.copy(
+                                            name = trimmed,
+                                            initialBalancePaise = initPaise,
+                                            iconKey = iconKey,
+                                            colorHex = colorHex
+                                        )
+                                    )
                                 }
                             }
                             showDialog = false

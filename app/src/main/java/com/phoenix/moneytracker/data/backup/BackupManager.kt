@@ -65,10 +65,11 @@ object BackupManager {
         val categories = repo.getAllCategoriesOnce()
         val transactions = repo.getAllTransactionsOnce()
         val budgets = repo.getAllBudgetsOnce()
+        val bills = repo.getAllRecurringBillsOnce()
 
         val root = JSONObject().apply {
             put("app", "MoneyTracker")
-            put("version", 1)
+            put("version", 2)
             put("exportedAt", System.currentTimeMillis())
 
             put("accounts", JSONArray().apply {
@@ -120,6 +121,20 @@ object BackupManager {
                         put("categoryId", b.categoryId)
                         put("yearMonth", b.yearMonth)
                         put("limitPaise", b.limitPaise)
+                    })
+                }
+            })
+
+            put("recurringBills", JSONArray().apply {
+                bills.forEach { r ->
+                    put(JSONObject().apply {
+                        put("id", r.id)
+                        put("name", r.name)
+                        put("amountPaise", r.amountPaise)
+                        put("accountId", r.accountId)
+                        put("categoryId", r.categoryId)
+                        put("dayOfMonth", r.dayOfMonth)
+                        put("lastPaidYearMonth", r.lastPaidYearMonth ?: JSONObject.NULL)
                     })
                 }
             })
@@ -194,7 +209,23 @@ object BackupManager {
             )
         }
 
-        repo.restoreAll(accounts, categories, transactions, budgets)
+        val billsArr = root.optJSONArray("recurringBills")
+        val bills = if (billsArr != null) {
+            (0 until billsArr.length()).map { i ->
+                val o = billsArr.getJSONObject(i)
+                RecurringBillEntity(
+                    id = o.getLong("id"),
+                    name = o.getString("name"),
+                    amountPaise = o.getLong("amountPaise"),
+                    accountId = o.getLong("accountId"),
+                    categoryId = o.getLong("categoryId"),
+                    dayOfMonth = o.optInt("dayOfMonth", 1),
+                    lastPaidYearMonth = if (o.isNull("lastPaidYearMonth")) null else o.getString("lastPaidYearMonth")
+                )
+            }
+        } else emptyList()
+
+        repo.restoreAll(accounts, categories, transactions, budgets, bills)
         BackupStats(accounts.size, categories.size, transactions.size, budgets.size)
     }
 }

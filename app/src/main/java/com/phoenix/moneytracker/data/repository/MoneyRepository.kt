@@ -11,6 +11,7 @@ class MoneyRepository(private val db: AppDatabase) {
     fun observeAccountsWithBalances() = db.transactionDao().observeAccountsWithBalances()
     fun observeCategories() = db.categoryDao().observeAll()
     fun observeBudgets(yearMonth: String) = db.budgetDao().observeByMonth(yearMonth)
+    fun observeRecurringBills() = db.recurringBillDao().observeAll()
 
     suspend fun getAccountById(id: Long) = db.accountDao().getById(id)
     suspend fun getTransactionById(id: Long) = db.transactionDao().getById(id)
@@ -22,21 +23,43 @@ class MoneyRepository(private val db: AppDatabase) {
     suspend fun saveBudget(budget: BudgetEntity) = db.budgetDao().upsert(budget)
     suspend fun deleteBudgetById(id: Long) = db.budgetDao().deleteById(id)
 
+    suspend fun saveRecurringBill(bill: RecurringBillEntity) = db.recurringBillDao().upsert(bill)
+    suspend fun deleteRecurringBillById(id: Long) = db.recurringBillDao().deleteById(id)
+
+    suspend fun payRecurringBill(bill: RecurringBillEntity, yearMonth: String) {
+        db.withTransaction {
+            db.transactionDao().upsert(
+                TransactionEntity(
+                    type = TransactionType.EXPENSE,
+                    amountPaise = bill.amountPaise,
+                    accountId = bill.accountId,
+                    categoryId = bill.categoryId,
+                    note = "${bill.name} (Recurring)",
+                    timestamp = System.currentTimeMillis()
+                )
+            )
+            db.recurringBillDao().upsert(bill.copy(lastPaidYearMonth = yearMonth))
+        }
+    }
+
     suspend fun getAllAccountsOnce() = db.accountDao().getAllOnce()
     suspend fun getAllCategoriesOnce() = db.categoryDao().getAllOnce()
     suspend fun getAllTransactionsOnce() = db.transactionDao().getAllOnce()
     suspend fun getAllTransactionsWithDetailsOnce() = db.transactionDao().getAllWithDetailsOnce()
     suspend fun getAllBudgetsOnce() = db.budgetDao().getAllOnce()
+    suspend fun getAllRecurringBillsOnce() = db.recurringBillDao().getAllOnce()
 
     suspend fun restoreAll(
         accounts: List<AccountEntity>,
         categories: List<CategoryEntity>,
         transactions: List<TransactionEntity>,
-        budgets: List<BudgetEntity>
+        budgets: List<BudgetEntity>,
+        recurringBills: List<RecurringBillEntity> = emptyList()
     ) {
         db.withTransaction {
             db.transactionDao().deleteAll()
             db.budgetDao().deleteAll()
+            db.recurringBillDao().deleteAll()
             db.categoryDao().deleteAll()
             db.accountDao().deleteAll()
 
@@ -44,6 +67,7 @@ class MoneyRepository(private val db: AppDatabase) {
             db.categoryDao().insertAllReplace(categories)
             db.transactionDao().insertAllReplace(transactions)
             db.budgetDao().insertAllReplace(budgets)
+            db.recurringBillDao().insertAllReplace(recurringBills)
         }
     }
 }

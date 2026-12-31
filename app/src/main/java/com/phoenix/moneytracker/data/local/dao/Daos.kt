@@ -94,6 +94,27 @@ interface BudgetDao {
 }
 
 @Dao
+interface RecurringBillDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(bill: RecurringBillEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAllReplace(bills: List<RecurringBillEntity>)
+
+    @Query("DELETE FROM recurring_bills WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("SELECT * FROM recurring_bills ORDER BY dayOfMonth ASC, name ASC")
+    fun observeAll(): Flow<List<RecurringBillEntity>>
+
+    @Query("SELECT * FROM recurring_bills ORDER BY id ASC")
+    suspend fun getAllOnce(): List<RecurringBillEntity>
+
+    @Query("DELETE FROM recurring_bills")
+    suspend fun deleteAll()
+}
+
+@Dao
 interface TransactionDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(transaction: TransactionEntity): Long

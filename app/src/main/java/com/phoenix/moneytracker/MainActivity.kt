@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.phoenix.moneytracker.data.backup.BackupManager
 import com.phoenix.moneytracker.ui.accounts.AccountsScreen
 import com.phoenix.moneytracker.ui.analysis.AnalysisScreen
+import com.phoenix.moneytracker.ui.bills.RecurringBillsScreen
 import com.phoenix.moneytracker.ui.budgets.BudgetsScreen
 import com.phoenix.moneytracker.ui.categories.CategoriesScreen
 import com.phoenix.moneytracker.ui.entry.AddEditRecordScreen
@@ -57,6 +58,7 @@ class MainActivity : ComponentActivity() {
 
                 var currentTab by remember { mutableStateOf(AppTab.RECORDS) }
                 var showAddEditRecord by remember { mutableStateOf(false) }
+                var showRecurringBills by remember { mutableStateOf(false) }
                 var editingRecordId by remember { mutableStateOf<Long?>(null) }
                 var showDataMenu by remember { mutableStateOf(false) }
                 var showRestoreConfirm by remember { mutableStateOf(false) }
@@ -103,103 +105,115 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                if (showAddEditRecord) {
-                    AddEditRecordScreen(
-                        repo = repo,
-                        editingRecordId = editingRecordId,
-                        onDone = {
-                            showAddEditRecord = false
-                            editingRecordId = null
-                        }
-                    )
-                } else {
-                    Scaffold(
-                        snackbarHost = { SnackbarHost(snackbarHostState) },
-                        topBar = {
-                            TopAppBar(
-                                title = { Text(currentTab.label) },
-                                actions = {
-                                    IconButton(onClick = {
-                                        darkMode = !darkMode
-                                        prefs.edit().putBoolean("dark_mode", darkMode).apply()
+                when {
+                    showAddEditRecord -> {
+                        AddEditRecordScreen(
+                            repo = repo,
+                            editingRecordId = editingRecordId,
+                            onDone = {
+                                showAddEditRecord = false
+                                editingRecordId = null
+                            }
+                        )
+                    }
+                    showRecurringBills -> {
+                        RecurringBillsScreen(
+                            repo = repo,
+                            onClose = { showRecurringBills = false }
+                        )
+                    }
+                    else -> {
+                        Scaffold(
+                            snackbarHost = { SnackbarHost(snackbarHostState) },
+                            topBar = {
+                                TopAppBar(
+                                    title = { Text(currentTab.label) },
+                                    actions = {
+                                        IconButton(onClick = { showRecurringBills = true }) {
+                                            Icon(Icons.Default.EventRepeat, contentDescription = "Recurring Bills")
+                                        }
+                                        IconButton(onClick = {
+                                            darkMode = !darkMode
+                                            prefs.edit().putBoolean("dark_mode", darkMode).apply()
+                                        }) {
+                                            Icon(
+                                                imageVector = if (darkMode) Icons.Default.LightMode else Icons.Default.DarkMode,
+                                                contentDescription = "Toggle Theme"
+                                            )
+                                        }
+                                        IconButton(onClick = { showDataMenu = true }) {
+                                            Icon(Icons.Default.MoreVert, contentDescription = "Data & Backup")
+                                        }
+                                        DropdownMenu(
+                                            expanded = showDataMenu,
+                                            onDismissRequest = { showDataMenu = false }
+                                        ) {
+                                            DropdownMenuItem(
+                                                text = { Text("Export CSV (.csv)") },
+                                                leadingIcon = { Icon(Icons.Default.TableChart, contentDescription = null) },
+                                                onClick = {
+                                                    showDataMenu = false
+                                                    csvLauncher.launch("MoneyTracker_Export_$todayTag.csv")
+                                                }
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text("Backup Data (.json)") },
+                                                leadingIcon = { Icon(Icons.Default.SaveAlt, contentDescription = null) },
+                                                onClick = {
+                                                    showDataMenu = false
+                                                    backupLauncher.launch("MoneyTracker_Backup_$todayTag.json")
+                                                }
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text("Restore Backup (.json)") },
+                                                leadingIcon = { Icon(Icons.Default.Restore, contentDescription = null) },
+                                                onClick = {
+                                                    showDataMenu = false
+                                                    showRestoreConfirm = true
+                                                }
+                                            )
+                                        }
+                                    }
+                                )
+                            },
+                            bottomBar = {
+                                NavigationBar {
+                                    AppTab.entries.forEach { tab ->
+                                        NavigationBarItem(
+                                            selected = currentTab == tab,
+                                            onClick = { currentTab = tab },
+                                            icon = { Icon(tab.icon, contentDescription = tab.label) },
+                                            label = { Text(tab.label, maxLines = 1) }
+                                        )
+                                    }
+                                }
+                            },
+                            floatingActionButton = {
+                                if (currentTab == AppTab.RECORDS || currentTab == AppTab.ACCOUNTS) {
+                                    FloatingActionButton(onClick = {
+                                        editingRecordId = null
+                                        showAddEditRecord = true
                                     }) {
-                                        Icon(
-                                            imageVector = if (darkMode) Icons.Default.LightMode else Icons.Default.DarkMode,
-                                            contentDescription = "Toggle Theme"
-                                        )
+                                        Icon(Icons.Default.Add, contentDescription = "Add Record")
                                     }
-                                    IconButton(onClick = { showDataMenu = true }) {
-                                        Icon(Icons.Default.MoreVert, contentDescription = "Data & Backup")
-                                    }
-                                    DropdownMenu(
-                                        expanded = showDataMenu,
-                                        onDismissRequest = { showDataMenu = false }
-                                    ) {
-                                        DropdownMenuItem(
-                                            text = { Text("Export CSV (.csv)") },
-                                            leadingIcon = { Icon(Icons.Default.TableChart, contentDescription = null) },
-                                            onClick = {
-                                                showDataMenu = false
-                                                csvLauncher.launch("MoneyTracker_Export_$todayTag.csv")
-                                            }
-                                        )
-                                        DropdownMenuItem(
-                                            text = { Text("Backup Data (.json)") },
-                                            leadingIcon = { Icon(Icons.Default.SaveAlt, contentDescription = null) },
-                                            onClick = {
-                                                showDataMenu = false
-                                                backupLauncher.launch("MoneyTracker_Backup_$todayTag.json")
-                                            }
-                                        )
-                                        DropdownMenuItem(
-                                            text = { Text("Restore Backup (.json)") },
-                                            leadingIcon = { Icon(Icons.Default.Restore, contentDescription = null) },
-                                            onClick = {
-                                                showDataMenu = false
-                                                showRestoreConfirm = true
-                                            }
-                                        )
-                                    }
-                                }
-                            )
-                        },
-                        bottomBar = {
-                            NavigationBar {
-                                AppTab.entries.forEach { tab ->
-                                    NavigationBarItem(
-                                        selected = currentTab == tab,
-                                        onClick = { currentTab = tab },
-                                        icon = { Icon(tab.icon, contentDescription = tab.label) },
-                                        label = { Text(tab.label, maxLines = 1) }
-                                    )
                                 }
                             }
-                        },
-                        floatingActionButton = {
-                            if (currentTab == AppTab.RECORDS || currentTab == AppTab.ACCOUNTS) {
-                                FloatingActionButton(onClick = {
-                                    editingRecordId = null
-                                    showAddEditRecord = true
-                                }) {
-                                    Icon(Icons.Default.Add, contentDescription = "Add Record")
-                                }
+                        ) { innerPadding ->
+                            val mod = Modifier.padding(innerPadding)
+                            when (currentTab) {
+                                AppTab.RECORDS -> RecordsScreen(
+                                    repo = repo,
+                                    onEditRecord = { id ->
+                                        editingRecordId = id
+                                        showAddEditRecord = true
+                                    },
+                                    modifier = mod
+                                )
+                                AppTab.ANALYSIS -> AnalysisScreen(repo, mod)
+                                AppTab.BUDGETS -> BudgetsScreen(repo, mod)
+                                AppTab.ACCOUNTS -> AccountsScreen(repo, mod)
+                                AppTab.CATEGORIES -> CategoriesScreen(repo, mod)
                             }
-                        }
-                    ) { innerPadding ->
-                        val mod = Modifier.padding(innerPadding)
-                        when (currentTab) {
-                            AppTab.RECORDS -> RecordsScreen(
-                                repo = repo,
-                                onEditRecord = { id ->
-                                    editingRecordId = id
-                                    showAddEditRecord = true
-                                },
-                                modifier = mod
-                            )
-                            AppTab.ANALYSIS -> AnalysisScreen(repo, mod)
-                            AppTab.BUDGETS -> BudgetsScreen(repo, mod)
-                            AppTab.ACCOUNTS -> AccountsScreen(repo, mod)
-                            AppTab.CATEGORIES -> CategoriesScreen(repo, mod)
                         }
                     }
                 }

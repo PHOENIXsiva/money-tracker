@@ -142,6 +142,20 @@ fun RecordsScreen(
                         }
 
                         ListItem(
+                            leadingContent = {
+                                if (tx.type == TransactionType.TRANSFER) {
+                                    IconBadge(
+                                        iconKey = null,
+                                        colorHex = 0xFF1565C0L,
+                                        overrideVector = Icons.Default.SwapHoriz
+                                    )
+                                } else {
+                                    IconBadge(
+                                        iconKey = tx.categoryIcon,
+                                        colorHex = tx.categoryColor ?: 0xFF607D8BL
+                                    )
+                                }
+                            },
                             headlineContent = { Text(title, fontWeight = FontWeight.Medium) },
                             supportingContent = { Text(subtitle, maxLines = 1) },
                             trailingContent = {

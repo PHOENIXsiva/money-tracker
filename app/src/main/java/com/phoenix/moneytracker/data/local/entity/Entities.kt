@@ -1,6 +1,7 @@
 package com.phoenix.moneytracker.data.local.entity
 
-import androidx.room.*
+import androidx.room.Entity
+import androidx.room.PrimaryKey
 
 enum class TransactionType { EXPENSE, INCOME, TRANSFER }
 enum class CategoryType { EXPENSE, INCOME }
@@ -9,9 +10,9 @@ enum class CategoryType { EXPENSE, INCOME }
 data class AccountEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
-    val initialBalancePaise: Long = 0,
-    val iconKey: String,
-    val colorHex: Long,
+    val initialBalancePaise: Long = 0L,
+    val iconKey: String = "wallet",
+    val colorHex: Long = 0xFF2E7D32,
     val isArchived: Boolean = false
 )
 
@@ -20,20 +21,12 @@ data class CategoryEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
     val type: CategoryType,
-    val iconKey: String,
-    val colorHex: Long,
+    val iconKey: String = "tag",
+    val colorHex: Long = 0xFF607D8B,
     val isArchived: Boolean = false
 )
 
-@Entity(
-    tableName = "transactions",
-    foreignKeys = [
-        ForeignKey(AccountEntity::class, ["id"], ["accountId"], onDelete = ForeignKey.RESTRICT),
-        ForeignKey(AccountEntity::class, ["id"], ["toAccountId"], onDelete = ForeignKey.RESTRICT),
-        ForeignKey(CategoryEntity::class, ["id"], ["categoryId"], onDelete = ForeignKey.RESTRICT)
-    ],
-    indices = [Index("timestamp"), Index("accountId"), Index("toAccountId"), Index("categoryId")]
-)
+@Entity(tableName = "transactions")
 data class TransactionEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val type: TransactionType,
@@ -42,18 +35,25 @@ data class TransactionEntity(
     val toAccountId: Long? = null,
     val categoryId: Long? = null,
     val note: String = "",
-    val timestamp: Long,
+    val timestamp: Long = System.currentTimeMillis(),
     val receiptUri: String? = null
 )
 
-@Entity(
-    tableName = "budgets",
-    foreignKeys = [ForeignKey(CategoryEntity::class, ["id"], ["categoryId"], onDelete = ForeignKey.CASCADE)],
-    indices = [Index(value = ["categoryId", "yearMonth"], unique = true)]
-)
+@Entity(tableName = "budgets")
 data class BudgetEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val categoryId: Long,
     val yearMonth: String,
     val limitPaise: Long
+)
+
+@Entity(tableName = "recurring_bills")
+data class RecurringBillEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val amountPaise: Long,
+    val accountId: Long,
+    val categoryId: Long,
+    val dayOfMonth: Int = 1,
+    val lastPaidYearMonth: String? = null
 )
