@@ -57,6 +57,12 @@ interface TransactionDao {
     @Delete
     suspend fun delete(transaction: TransactionEntity)
 
+    @Query("SELECT * FROM transactions WHERE id = :id LIMIT 1")
+    suspend fun getById(id: Long): TransactionEntity?
+
+    @Query("DELETE FROM transactions WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
     @Query("""
         SELECT t.id, t.type, t.amountPaise, t.note, t.timestamp,
                a.name AS accountName, ta.name AS toAccountName,
@@ -66,7 +72,7 @@ interface TransactionDao {
         LEFT JOIN accounts ta ON t.toAccountId = ta.id
         LEFT JOIN categories c ON t.categoryId = c.id
         WHERE t.timestamp BETWEEN :startMillis AND :endMillis
-          AND (:query = '' OR t.note LIKE '%' || :query || '%' OR c.name LIKE '%' || :query || '%')
+          AND (:query = '' OR t.note LIKE '%' || :query || '%' OR c.name LIKE '%' || :query || '%' OR a.name LIKE '%' || :query || '%')
         ORDER BY t.timestamp DESC
     """)
     fun observeTransactions(startMillis: Long, endMillis: Long, query: String = ""): Flow<List<TransactionWithDetails>>

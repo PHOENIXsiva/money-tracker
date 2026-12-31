@@ -10,6 +10,7 @@ class MoneyRepository(private val db: AppDatabase) {
     fun observeAccountsWithBalances() = db.transactionDao().observeAccountsWithBalances()
     fun observeCategories() = db.categoryDao().observeAll()
 
+    suspend fun getTransactionById(id: Long) = db.transactionDao().getById(id)
     suspend fun saveTransaction(tx: TransactionEntity) = db.transactionDao().upsert(tx)
-    suspend fun deleteTransaction(tx: TransactionEntity) = db.transactionDao().delete(tx)
+    suspend fun deleteTransactionById(id: Long) = db.transactionDao().deleteById(id)
 }
